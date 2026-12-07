@@ -1,0 +1,2 @@
+Clean extraction, .NET 8.0.419: build succeeded, 0 warnings, 0 errors.
+PASS: 46 HTTP checks; real ASP.NET Core / EF Core / SQLite.
