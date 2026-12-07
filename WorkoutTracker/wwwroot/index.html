@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Трекер тренировок</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/vendor/vue.global.prod.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<main id="app" v-cloak>
+  <header>
+    <div><p class="eyebrow">ЛИЧНЫЙ ЖУРНАЛ</p><h1>Трекер тренировок</h1>
+    <p class="muted">Планируйте программы и записывайте выполненные упражнения.</p></div>
+    <a class="api-link" href="/swagger" target="_blank" rel="noopener">Документация API ↗</a>
+  </header>
+  <nav aria-label="Разделы журнала">
+    <button v-for="tab in tabs" :key="tab.id" :class="{selected: view === tab.id}" :aria-pressed="view === tab.id" @click="switchTab(tab.id)">{{tab.label}}</button>
+  </nav>
+  <p v-if="error" class="error" role="alert">{{error}}</p>
+
+  <section v-if="view === 'programs'" class="workspace">
+    <form class="panel" @submit.prevent="save('programs', program)">
+      <h2>{{program.id ? 'Изменить программу' : 'Новая программа'}}</h2>
+      <label>Название <input v-model.trim="program.name" maxlength="100" required></label>
+      <label>Тип <input v-model.trim="program.type" maxlength="100" placeholder="Например, кардио" required></label>
+      <label class="check"><input v-model="program.isActive" type="checkbox"> Активная программа</label>
+      <div class="actions"><button type="submit" class="primary" :disabled="busy">Сохранить</button><button type="button" v-if="program.id" @click="reset('programs')">Отмена</button></div>
+    </form>
+    <article class="panel list">
+      <h2>Программы <sup>{{programs.length}}</sup></h2>
+      <p v-if="!programs.length" class="muted">Пока нет программ. Добавьте первую через форму.</p>
+      <div v-for="item in programs" :key="item.id" class="row">
+        <div><strong>{{item.name}}</strong><div class="muted">{{item.type}} · {{item.isActive ? 'активная' : 'неактивная'}}</div></div>
+        <div class="actions"><button @click="edit('programs', item)">Изменить</button><button @click="remove('programs', item.id)" class="danger">Удалить</button></div>
+      </div>
+    </article>
+  </section>
+
+  <section v-if="view === 'exercises'" class="workspace">
+    <form class="panel" @submit.prevent="save('exercises', exercise)">
+      <h2>{{exercise.id ? 'Изменить упражнение' : 'Новое упражнение'}}</h2>
+      <label>Название <input v-model.trim="exercise.name" maxlength="100" required></label>
+      <label>Программа <select v-model.number="exercise.programId" required><option disabled value="">Выберите программу</option><option v-for="item in programs" :key="item.id" :value="item.id">{{item.name}}</option></select></label>
+      <label class="check"><input v-model="exercise.isActive" type="checkbox"> Активное упражнение</label>
+      <div class="actions"><button type="submit" class="primary" :disabled="busy || !programs.length">Сохранить</button><button type="button" v-if="exercise.id" @click="reset('exercises')">Отмена</button></div>
+    </form>
+    <article class="panel list">
+      <h2>Упражнения <sup>{{exercises.length}}</sup></h2>
+      <p v-if="!exercises.length" class="muted">Пока нет упражнений. Для добавления нужна программа.</p>
+      <div v-for="item in exercises" :key="item.id" class="row">
+        <div><strong>{{item.name}}</strong><div class="muted">{{programName(item.programId)}} · {{item.isActive ? 'активное' : 'неактивное'}}</div></div>
+        <div class="actions"><button @click="edit('exercises', item)">Изменить</button><button @click="remove('exercises', item.id)" class="danger">Удалить</button></div>
+      </div>
+    </article>
+  </section>
+
+  <section v-if="view === 'activities'" class="workspace">
+    <form class="panel" @submit.prevent="save('activities', activity)">
+      <h2>{{activity.id ? 'Изменить активность' : 'Новая активность'}}</h2>
+      <label>Упражнение <select v-model.number="activity.exerciseId" :disabled="!!exerciseLocked" required>
+        <option disabled value="">Выберите упражнение</option>
+        <option v-for="item in exerciseChoices" :key="item.id" :value="item.id">{{item.name}}</option>
+      </select></label>
+      <p v-if="exerciseLocked" class="muted note">Упражнение больше неактивно; это поле нельзя изменить.</p>
+      <label>Дата <input v-model="activity.date" type="date" required></label>
+      <label>Минуты <input v-model.number="activity.minutes" type="number" step="any" min="0" max="1440" required></label>
+      <label>Примечание <input v-model.trim="activity.notes" type="text" maxlength="250"></label>
+      <div class="actions"><button type="submit" class="primary" :disabled="busy || !exerciseChoices.length">Сохранить</button><button type="button" v-if="activity.id" @click="reset('activities')">Отмена</button></div>
+    </form>
+    <article class="panel list">
+      <h2>Активности <sup>{{activities.length}}</sup></h2>
+      <div class="filters">
+        <label>Период <select v-model="filter" @change="guard(refreshActivities)">
+          <option value="all">За всё время</option><option value="date">За день</option><option value="month">За месяц</option>
+        </select></label>
+        <label v-if="filter === 'date'">Дата <input type="date" v-model="day" @change="guard(refreshActivities)"></label>
+        <label v-if="filter === 'month'">Месяц <input type="month" v-model="month" @change="guard(refreshActivities)"></label>
+      </div>
+      <div class="summary" v-if="filter==='date' && summary && summary.date === day" :class="summary.color">
+        <strong>{{summary.totalMinutes}} мин.</strong> · {{summaryLabel}}
+      </div>
+      <p v-if="!activities.length" class="muted">За выбранный период записей нет.</p>
+      <div v-for="item in activities" :key="item.id" class="row">
+        <div><strong>{{exerciseName(item.exerciseId)}}</strong>
+          <div class="muted">{{formatDate(item.date)}} · {{item.minutes}} мин.<span v-if="item.notes"> · {{item.notes}}</span></div></div>
+        <div class="actions"><button @click="edit('activities', item)">Изменить</button><button @click="remove('activities', item.id)" class="danger">Удалить</button></div>
+      </div>
+    </article>
+  </section>
+</main>
+</body>
+</html>
