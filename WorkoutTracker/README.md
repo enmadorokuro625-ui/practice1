@@ -40,4 +40,4 @@ python3 tests/smoke.py
 
 Исходники готовы к загрузке в отдельный репозиторий. Не добавляйте `bin/`, `obj/` и базу с личными данными. Приложение на публичном хостинге не размещено.
 
-Скриншоты запросов и ответов из Postman: [verification/postman-screenshots](verification/postman-screenshots).
+[Скриншоты для сдачи](Screenshots): Vue (месяц и день), Swagger UI и пять сценариев Postman. [Дополнительные проверки Postman](verification/postman-screenshots).
